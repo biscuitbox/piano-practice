@@ -82,6 +82,7 @@
     autoIdx: 0,
     autoActive: [],
     stats: { hit: 0, miss: 0, wrong: 0 },
+    practiceSec: 0, // 실제로 연습한 시간 (초)
     pressed: new Map(), // pitch -> { correct: true|false|null }
     effects: [],
     pointerNotes: new Map(),
@@ -181,7 +182,7 @@
     });
   }
 
-  function setSong(title, notes, source) {
+  function setSong(title, notes, source, key) {
     stop();
     notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
     notes.forEach((n, i) => { n.id = i; n.hit = false; n.missed = false; });
@@ -189,6 +190,7 @@
       title,
       notes,
       source,
+      key: key || source + ':' + title,
       duration: notes.reduce((m, n) => Math.max(m, n.end), 0),
       maxDur: notes.reduce((m, n) => Math.max(m, n.end - n.start), 0),
     };
@@ -209,7 +211,7 @@
     const song = window.BUILTIN_SONGS.find((s) => s.id === id) || window.BUILTIN_SONGS[0];
     settings.songId = song.id;
     saveSettings();
-    setSong(song.title, song.build(), 'builtin');
+    setSong(song.title, song.build(), 'builtin', 'builtin:' + song.id);
   }
 
   function loadMidiFile(file) {
@@ -241,7 +243,7 @@
     if (!state.rawMidi) return;
     const notes = state.rawMidi.parsed.notes.map((n) => Object.assign({}, n));
     assignHands(notes, settings.splitMode);
-    setSong(state.rawMidi.name, notes, 'file');
+    setSong(state.rawMidi.name, notes, 'file', 'file:' + state.rawMidi.name);
   }
 
   // 연습할 음표·화음 묶음을 다시 만든다 (손·모드·범위를 바꿨을 때)
@@ -263,7 +265,33 @@
 
   function resetStats() {
     state.stats = { hit: 0, miss: 0, wrong: 0 };
+    state.practiceSec = 0;
     updateScore();
+  }
+
+  function accuracyOf(s) {
+    const total = s.hit + s.miss + s.wrong;
+    return total ? Math.round((s.hit / total) * 100) : null;
+  }
+
+  // 지금까지의 연습을 현재 학생 기록으로 저장 (학생이 없거나 듣기 모드면 저장 안 함)
+  function recordRun(section) {
+    const s = state.stats;
+    const acc = accuracyOf(s);
+    if (!state.song || settings.mode === 'listen' || acc === null || !window.PracticeRecords) return null;
+    return window.PracticeRecords.add({
+      songKey: state.song.key,
+      songTitle: state.song.title,
+      mode: settings.mode,
+      hand: settings.hand,
+      speed: settings.speed,
+      section: section || null,
+      accuracy: acc,
+      hit: s.hit,
+      miss: s.miss,
+      wrong: s.wrong,
+      seconds: Math.round(state.practiceSec),
+    });
   }
 
   // ---------------------------------------------------------------- 재생 제어
@@ -330,8 +358,20 @@
       return;
     }
     const s = state.stats;
-    const total = s.hit + s.miss + s.wrong;
-    const acc = total ? Math.round((s.hit / total) * 100) : 0;
+    const acc = accuracyOf(s) || 0;
+    const saved = recordRun(null);
+    const note = $('resultRecord');
+    if (!window.PracticeRecords || !window.PracticeRecords.current()) {
+      note.textContent = '위에서 학생을 고르면 연습 기록이 저장돼요.';
+    } else if (!saved || !saved.saved) {
+      note.textContent = '저장 공간이 부족해서 기록을 저장하지 못했어요. 기록 창에서 백업 후 정리해 주세요.';
+    } else if (saved.prevBest === null) {
+      note.textContent = `${saved.student.name} 학생의 이 곡 첫 기록이에요! 📒`;
+    } else if (acc > saved.prevBest) {
+      note.textContent = `${saved.student.name} 학생 새 최고 기록! 🏆 (이전 최고 ${saved.prevBest}%)`;
+    } else {
+      note.textContent = `${saved.student.name} 학생 기록 저장 · 최고 기록 ${saved.prevBest}%`;
+    }
     $('resultTitle').textContent = acc >= 90 ? '아주 잘했어요! 🎉' : acc >= 70 ? '잘했어요!' : '연습 완료!';
     $('resultAccuracy').textContent = acc + '%';
     $('resultDetail').textContent = settings.mode === 'play'
@@ -388,6 +428,7 @@
   // ---------------------------------------------------------------- 시간 진행
   function advance(dt) {
     const song = state.song;
+    if (state.t >= 0) state.practiceSec += dt;
     let newT = state.t + dt * settings.speed;
 
     if (settings.mode === 'wait') {
@@ -404,6 +445,12 @@
     }
 
     if (state.loopA !== null && state.loopB !== null && newT >= state.loopB) {
+      const acc = accuracyOf(state.stats);
+      if (settings.mode !== 'listen' && acc !== null) {
+        const saved = recordRun({ a: state.loopA, b: state.loopB });
+        toast(`구간 한 바퀴 · 정확도 ${acc}%` + (saved && saved.saved ? ' · 기록 저장' : ''));
+      }
+      resetStats();
       seek(state.loopA);
       return;
     }
@@ -545,6 +592,7 @@
 
   window.addEventListener('keydown', (e) => {
     if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (window.PracticeRecords && window.PracticeRecords.isOpen()) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
     if (e.code === 'Home') { e.preventDefault(); restart(); return; }
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -1020,6 +1068,7 @@
     if (!b) return;
     settings.hand = b.dataset.hand;
     saveSettings();
+    resetStats();
     rebuildPractice();
     updateSegs();
   });
@@ -1048,6 +1097,7 @@
     if (state.loopA === null) state.loopA = 0;
     if (b <= state.loopA + 0.3) { toast('끝점(B)은 시작점(A)보다 뒤여야 해요.'); return; }
     state.loopB = b;
+    resetStats();
     seek(state.loopA);
     updateLoopUi();
     toast(`${fmtTime(state.loopA)} ~ ${fmtTime(state.loopB)} 구간을 반복해요.`);
@@ -1164,6 +1214,16 @@
 
   // ---------------------------------------------------------------- 시작
   fillSongSelect();
+  window.PracticeRecords.init({
+    toast,
+    onStudentChange() {
+      // 학생이 바뀌면 이전 학생의 점수가 섞이지 않게 처음부터
+      stop();
+      resetStats();
+      seek(state.loopA !== null ? state.loopA : 0);
+      $('resultOverlay').hidden = true;
+    },
+  });
   syncSettingInputs();
   updateSegs();
   loadBuiltin($('songSelect').value);
