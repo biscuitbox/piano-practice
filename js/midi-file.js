@@ -173,6 +173,68 @@
     return { notes, trackCount: track, duration };
   }
 
+  /*
+   * 음표 목록 → 표준 MIDI 파일(형식 1).
+   * 오른손(hand 'R')과 왼손(hand 'L')을 서로 다른 트랙에 넣어서, 다시 불러오면 손이 그대로 나뉜다.
+   * 템포는 120 BPM으로 고정 (1초 = 960틱).
+   */
+  function writeMidi(notes, title) {
+    const TPQ = 480;
+    const TICKS_PER_SEC = TPQ * 2;
+    const bytes = [];
+    const push = (...b) => { for (const x of b) bytes.push(x & 0xff); };
+    const u32 = (n) => push(n >>> 24, n >>> 16, n >>> 8, n);
+    const vlq = (n) => {
+      const out = [n & 0x7f];
+      n >>>= 7;
+      while (n) { out.unshift((n & 0x7f) | 0x80); n >>>= 7; }
+      return out;
+    };
+    const text = (s) => Array.from(new TextEncoder().encode(s));
+
+    function track(events) {
+      const data = [];
+      let last = 0;
+      events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+      for (const e of events) {
+        data.push(...vlq(e.tick - last), ...e.bytes);
+        last = e.tick;
+      }
+      data.push(0, 0xff, 0x2f, 0);
+      push(0x4d, 0x54, 0x72, 0x6b);
+      u32(data.length);
+      push(...data);
+    }
+
+    const parts = [['R', 0, '오른손'], ['L', 1, '왼손']]
+      .map(([hand, ch, name]) => ({ ch, name, list: notes.filter((n) => (n.hand || 'R') === hand) }))
+      .filter((p) => p.list.length);
+
+    push(0x4d, 0x54, 0x68, 0x64);
+    u32(6);
+    push(0, 1, 0, parts.length + 1, TPQ >> 8, TPQ);
+
+    const name = text(title || 'piano');
+    track([
+      { tick: 0, order: 0, bytes: [0xff, 0x03, ...vlq(name.length), ...name] },
+      { tick: 0, order: 1, bytes: [0xff, 0x51, 3, 0x07, 0xa1, 0x20] }, // 500000µs = 120 BPM
+    ]);
+    for (const p of parts) {
+      const nm = text(p.name);
+      const ev = [{ tick: 0, order: 0, bytes: [0xff, 0x03, ...vlq(nm.length), ...nm] }];
+      for (const n of p.list) {
+        const on = Math.max(0, Math.round(n.start * TICKS_PER_SEC));
+        const off = Math.max(on + 1, Math.round(n.end * TICKS_PER_SEC));
+        const vel = Math.max(1, Math.min(127, Math.round(n.velocity || 90)));
+        ev.push({ tick: on, order: 2, bytes: [0x90 | p.ch, n.pitch, vel] });
+        ev.push({ tick: off, order: 1, bytes: [0x80 | p.ch, n.pitch, 0] }); // 같은 틱이면 끄기를 먼저
+      }
+      track(ev);
+    }
+    return new Uint8Array(bytes);
+  }
+
   global.parseMidi = parseMidi;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { parseMidi };
+  global.writeMidi = writeMidi;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { parseMidi, writeMidi };
 })(typeof window !== 'undefined' ? window : globalThis);

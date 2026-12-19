@@ -211,27 +211,33 @@
     const song = window.BUILTIN_SONGS.find((s) => s.id === id) || window.BUILTIN_SONGS[0];
     settings.songId = song.id;
     saveSettings();
+    state.selectValue = song.id;
     setSong(song.title, song.build(), 'builtin', 'builtin:' + song.id);
+    updateSaveButton();
+  }
+
+  // ---------------------------------------------------------------- 곡 보관함
+  // 공유 곡(모든 PC), 이 PC에 저장한 곡, 방금 불러온 파일
+  const library = { shared: [], sharedState: 'loading', local: [] };
+
+  // MIDI 바이트로 곡 열기. origin: 'file'(저장 안 한 파일) | 'local'(이 PC에 저장) | 'shared'(공유 곡)
+  function openMidiBytes(title, bytes, origin, id) {
+    const parsed = window.parseMidi(bytes);
+    if (!parsed.notes.length) throw new Error('이 파일에는 연주할 음표가 없어요.');
+    state.rawMidi = { name: title, parsed, bytes, origin, id: id || null };
+    applyMidi();
+    return parsed;
   }
 
   function loadMidiFile(file) {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = window.parseMidi(reader.result);
-        if (!parsed.notes.length) throw new Error('이 파일에는 연주할 음표가 없어요.');
-        state.rawMidi = { name: file.name.replace(/\.(mid|midi|rmi)$/i, ''), parsed };
-        applyMidi();
-        const sel = $('songSelect');
-        let opt = sel.querySelector('option[value="__file"]');
-        if (!opt) {
-          opt = document.createElement('option');
-          opt.value = '__file';
-          sel.appendChild(opt);
-        }
-        opt.textContent = '📄 ' + state.rawMidi.name;
-        sel.value = '__file';
-        toast(`'${state.rawMidi.name}' 불러왔어요 (음표 ${parsed.notes.length}개)`);
+        const name = file.name.replace(/\.(mid|midi|rmi)$/i, '');
+        const parsed = openMidiBytes(name, reader.result, 'file');
+        state.selectValue = '__file';
+        renderSongSelect();
+        toast(`'${name}' 불러왔어요 (음표 ${parsed.notes.length}개). 💾 저장하면 이 PC의 곡 목록에 남아요.`, 4000);
       } catch (e) {
         toast('파일을 열 수 없어요: ' + e.message, 4000);
       }
@@ -240,10 +246,157 @@
   }
 
   function applyMidi() {
-    if (!state.rawMidi) return;
-    const notes = state.rawMidi.parsed.notes.map((n) => Object.assign({}, n));
+    const raw = state.rawMidi;
+    if (!raw) return;
+    const notes = raw.parsed.notes.map((n) => Object.assign({}, n));
     assignHands(notes, settings.splitMode);
-    setSong(state.rawMidi.name, notes, 'file', 'file:' + state.rawMidi.name);
+    // 저장하기 전·후로 기록이 이어지도록, 공유 곡이 아니면 이름으로 구분한다
+    setSong(raw.name, notes, 'file', raw.origin === 'shared' ? 'shared:' + raw.id : 'file:' + raw.name);
+    updateSaveButton();
+  }
+
+  function renderSongSelect() {
+    const sel = $('songSelect');
+    sel.innerHTML = '';
+    const group = (label) => {
+      const g = document.createElement('optgroup');
+      g.label = label;
+      sel.appendChild(g);
+      return g;
+    };
+    const note = (g, text) => {
+      const o = new Option(text, '');
+      o.disabled = true;
+      g.appendChild(o);
+    };
+
+    const g1 = group('기본 연습곡');
+    window.BUILTIN_SONGS.forEach((s) => g1.appendChild(new Option('🎵 ' + s.title, s.id)));
+
+    const g2 = group('공유 곡 (모든 PC)');
+    if (library.sharedState === 'loading') note(g2, '불러오는 중…');
+    else if (library.sharedState === 'file') note(g2, '(웹 주소로 열었을 때 보여요)');
+    else if (!library.shared.length) note(g2, library.sharedState === 'ok' ? '(아직 없어요)' : '(불러오지 못했어요)');
+    library.shared.forEach((s) => {
+      g2.appendChild(new Option('🌐 ' + s.title + (s.composer ? ' — ' + s.composer : ''), 'shared:' + s.id));
+    });
+    if (library.sharedState !== 'file') g2.appendChild(new Option('🔄 공유 곡 새로 고침', '__refresh'));
+
+    const g3 = group('이 PC에 저장한 곡');
+    if (!library.local.length) note(g3, '(없음 — 파일을 열고 💾 저장)');
+    library.local.forEach((s) => g3.appendChild(new Option('💾 ' + s.title, 'local:' + s.id)));
+
+    if (state.rawMidi && state.rawMidi.origin === 'file') {
+      group('불러온 파일 (저장 안 함)').appendChild(new Option('📄 ' + state.rawMidi.name, '__file'));
+    }
+
+    sel.value = state.selectValue || '';
+    if (sel.value !== state.selectValue) sel.value = window.BUILTIN_SONGS[0].id;
+  }
+
+  async function refreshShared(force) {
+    library.sharedState = 'loading';
+    renderSongSelect();
+    try {
+      const r = await window.SongLibrary.loadShared(force);
+      library.shared = r.songs;
+      library.sharedState = r.available ? 'ok' : r.reason || 'error';
+    } catch (e) {
+      library.shared = [];
+      library.sharedState = 'error';
+    }
+    renderSongSelect();
+  }
+
+  async function refreshLocal() {
+    try {
+      library.local = await window.SongLibrary.listLocal();
+    } catch (e) {
+      library.local = [];
+    }
+    renderSongSelect();
+  }
+
+  async function chooseSong(v) {
+    try {
+      if (v === '__refresh') {
+        renderSongSelect();
+        await refreshShared(true);
+        toast(`공유 곡 ${library.shared.length}곡을 불러왔어요.`);
+        return;
+      }
+      if (v === '__file') {
+        applyMidi();
+      } else if (v.startsWith('shared:')) {
+        const song = library.shared.find((x) => 'shared:' + x.id === v);
+        if (!song) throw new Error('공유 곡을 찾을 수 없어요. 🔄 새로 고침을 눌러 보세요.');
+        toast(`'${song.title}' 불러오는 중…`);
+        const bytes = await window.SongLibrary.fetchSharedBytes(song);
+        openMidiBytes(song.title, bytes, 'shared', song.id);
+        $('toast').classList.remove('show');
+      } else if (v.startsWith('local:')) {
+        const rec = await window.SongLibrary.getLocal(v.slice(6));
+        openMidiBytes(rec.title, rec.bytes, 'local', rec.id);
+      } else {
+        loadBuiltin(v);
+      }
+      state.selectValue = v;
+      if (v !== '__file') {
+        settings.songId = v;
+        saveSettings();
+      }
+    } catch (e) {
+      toast(e.message || String(e), 4000);
+    }
+    renderSongSelect();
+    updateSaveButton();
+  }
+
+  // 💾 이 PC에 저장 / 🗑 이 PC에서 삭제
+  function updateSaveButton() {
+    const btn = $('saveSongBtn');
+    const raw = state.rawMidi;
+    const isFile = state.song && state.song.source === 'file' && raw;
+    if (isFile && raw.origin === 'file') {
+      btn.hidden = false;
+      btn.textContent = '💾 이 PC에 저장';
+      btn.dataset.action = 'save';
+    } else if (isFile && raw.origin === 'local') {
+      btn.hidden = false;
+      btn.textContent = '🗑 저장 삭제';
+      btn.dataset.action = 'delete';
+    } else {
+      btn.hidden = true;
+    }
+  }
+
+  async function onSaveButton() {
+    const raw = state.rawMidi;
+    if (!raw) return;
+    try {
+      if ($('saveSongBtn').dataset.action === 'save') {
+        const res = await window.SongLibrary.saveLocal(raw.name, raw.bytes);
+        raw.origin = 'local';
+        raw.id = res.id;
+        state.selectValue = 'local:' + res.id;
+        settings.songId = state.selectValue;
+        saveSettings();
+        await refreshLocal();
+        toast(res.replaced ? `같은 이름의 저장된 곡을 새 파일로 바꿨어요.` : `'${raw.name}'을(를) 이 PC에 저장했어요. 다음에도 곡 목록에 있어요.`, 3500);
+      } else {
+        if (!confirm(`'${raw.name}'을(를) 이 PC의 곡 목록에서 지울까요? (연습 기록은 그대로 남아요)`)) return;
+        await window.SongLibrary.removeLocal(raw.id);
+        raw.origin = 'file';
+        raw.id = null;
+        state.selectValue = '__file';
+        await refreshLocal();
+        toast('이 PC의 곡 목록에서 지웠어요. 지금 화면의 곡은 계속 연습할 수 있어요.', 3500);
+      }
+    } catch (e) {
+      toast('저장하지 못했어요: ' + (e.message || e), 4000);
+    }
+    renderSongSelect();
+    updateSaveButton();
   }
 
   // 연습할 음표·화음 묶음을 다시 만든다 (손·모드·범위를 바꿨을 때)
@@ -1011,18 +1164,13 @@
   }
 
   // ---------------------------------------------------------------- 도구 막대
-  function fillSongSelect() {
-    const sel = $('songSelect');
-    window.BUILTIN_SONGS.forEach((s) => sel.add(new Option('🎵 ' + s.title, s.id)));
-    sel.value = settings.songId;
-    if (sel.value !== settings.songId) sel.value = window.BUILTIN_SONGS[0].id;
-  }
-
   $('songSelect').addEventListener('change', (e) => {
-    if (e.target.value === '__file') applyMidi();
-    else loadBuiltin(e.target.value);
+    const v = e.target.value;
     e.target.blur();
+    chooseSong(v);
   });
+
+  $('saveSongBtn').addEventListener('click', onSaveButton);
 
   $('openFileBtn').addEventListener('click', () => $('fileInput').click());
   $('fileInput').addEventListener('change', (e) => {
@@ -1213,7 +1361,7 @@
   });
 
   // ---------------------------------------------------------------- 시작
-  fillSongSelect();
+  const wantedSong = settings.songId;
   window.PracticeRecords.init({
     toast,
     onStudentChange() {
@@ -1226,10 +1374,20 @@
   });
   syncSettingInputs();
   updateSegs();
-  loadBuiltin($('songSelect').value);
+  // 기본 곡을 먼저 띄우고, 지난번에 고른 곡이 공유 곡·저장 곡이면 목록을 받은 뒤 다시 연다
+  loadBuiltin(window.BUILTIN_SONGS.some((x) => x.id === wantedSong) ? wantedSong : 'twinkle');
+  renderSongSelect();
+  Promise.all([refreshLocal(), refreshShared(false)]).then(() => {
+    if (/^(shared|local):/.test(wantedSong || '')) {
+      const exists = wantedSong.startsWith('shared:')
+        ? library.shared.some((x) => 'shared:' + x.id === wantedSong)
+        : library.local.some((x) => 'local:' + x.id === wantedSong);
+      if (exists && !state.playing) chooseSong(wantedSong);
+    }
+  });
   initMidi();
   requestAnimationFrame(frame);
 
   // 테스트·디버깅용
-  window.pianoApp = { state, settings, handleNoteOn, handleNoteOff, play, stop, seek };
+  window.pianoApp = { state, settings, library, handleNoteOn, handleNoteOff, play, stop, seek, chooseSong };
 })();

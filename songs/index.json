@@ -1,0 +1,28 @@
+{
+  "songs": [
+    {
+      "file": "minuet-in-g.mid",
+      "title": "미뉴에트 G장조",
+      "composer": "바흐 (페촐트)",
+      "note": "쉬운 편곡"
+    },
+    {
+      "file": "fur-elise.mid",
+      "title": "엘리제를 위하여 (도입부)",
+      "composer": "베토벤",
+      "note": "원곡 첫 부분"
+    },
+    {
+      "file": "canon-in-d.mid",
+      "title": "캐논 D장조",
+      "composer": "파헬벨",
+      "note": "쉬운 편곡"
+    },
+    {
+      "file": "prelude-in-c.mid",
+      "title": "프렐류드 C장조 (앞부분)",
+      "composer": "바흐",
+      "note": "1~11마디와 마무리 화음"
+    }
+  ]
+}
