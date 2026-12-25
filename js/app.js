@@ -262,6 +262,7 @@
     reader.onload = () => {
       try {
         const name = file.name.replace(/\.(mid|midi|rmi)$/i, '');
+        chooseSeq++;
         const parsed = openMidiBytes(name, reader.result, 'file');
         state.selectValue = '__file';
         renderSongSelect();
@@ -345,9 +346,15 @@
     renderSongSelect();
   }
 
+  let chooseSeq = 0; // 곡을 여러 번 고르면 마지막에 고른 것만 연다
   async function chooseSong(v) {
+    const my = ++chooseSeq;
     // 곡을 받아 오는 사이에 레슨을 시작했으면 곡은 바꾸지 않고 고른 것만 기억했다가, 레슨이 끝나면 연다
-    const keepForLater = () => { if (state.lesson) state.selectValue = v; return !!state.lesson; };
+    const skip = () => {
+      if (my !== chooseSeq) return true;
+      if (state.lesson) state.selectValue = v;
+      return !!state.lesson;
+    };
     try {
       if (v === '__refresh') {
         renderSongSelect();
@@ -362,12 +369,12 @@
         if (!song) throw new Error('공유 곡을 찾을 수 없어요. 🔄 새로 고침을 눌러 보세요.');
         toast(`'${song.title}' 불러오는 중…`);
         const bytes = await window.SongLibrary.fetchSharedBytes(song);
-        if (keepForLater()) return;
+        if (skip()) return;
         openMidiBytes(song.title, bytes, 'shared', song.id);
         $('toast').classList.remove('show');
       } else if (v.startsWith('local:')) {
         const rec = await window.SongLibrary.getLocal(v.slice(6));
-        if (keepForLater()) return;
+        if (skip()) return;
         openMidiBytes(rec.title, rec.bytes, 'local', rec.id);
       } else {
         loadBuiltin(v);
@@ -378,6 +385,7 @@
         saveSettings();
       }
     } catch (e) {
+      if (my !== chooseSeq) return;
       toast(e.message || String(e), 4000);
     }
     renderSongSelect();
@@ -1939,7 +1947,18 @@
       state.layout = null;
       syncSettingInputs();
       updateSegs();
-      chooseSong(state.selectValue || settings.songId);
+      lessonApi.restoreSong(state.selectValue || settings.songId);
+    },
+    async restoreSong(v) {
+      const raw = state.rawMidi;
+      if (raw && raw.id && v === raw.origin + ':' + raw.id) { applyMidi(); return; } // 이미 받아 둔 곡
+      await chooseSong(v);
+      if (state.lesson || (state.song && state.song.source !== 'lesson')) return;
+      // 인터넷이 끊겨 곡을 못 받으면 기본 곡을 띄우되, 고른 곡은 잊지 않는다
+      loadBuiltin('twinkle');
+      settings.songId = v;
+      saveSettings();
+      renderSongSelect();
     },
     // 곡 올리기. song = { title, notes, spb, num, key }, use = 바꿔 쓸 설정, opts = state.lesson 에 넣을 값
     load(song, use, opts) {

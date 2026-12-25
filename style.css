@@ -903,7 +903,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   .lc-text p, .lc-text li, .result p, .result li { font-size: 17px; }
   .lm-in { padding: 18px 14px 32px; }
   .lm-head h1 { font-size: 28px; }
-  .lm-who { flex: 1; min-width: 0; white-space: nowrap; }
+  .lm-who { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
   .lm-who select { flex: 1; min-width: 96px; }
   .lm-head > button { padding: 0 10px; white-space: nowrap; }
   .lm-next { padding: 18px 16px; }
@@ -962,4 +962,6 @@ button:disabled { opacity: 0.45; cursor: default; }
   .lc-score { font-size: 36px !important; }
   .lc-stars { font-size: 32px !important; }
   .lc-nums button { min-height: 52px; }
+  .result .lc-tips { margin-bottom: 4px; }
+  .result .lc-tips li, .result p { line-height: 1.35; }
 }
