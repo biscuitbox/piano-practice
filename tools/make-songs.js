@@ -54,6 +54,7 @@ const SONGS = [
     composer: '바흐 (페촐트)',
     note: '쉬운 편곡',
     bpm: 100,
+    meta: { bpm: 100, timeSig: [3, 4], keySig: 1 },
     right: [
       'D5:1 G4:0.5 A4:0.5 B4:0.5 C5:0.5 | D5:1 G4:1 G4:1 | E5:1 C5:0.5 D5:0.5 E5:0.5 F#5:0.5 | G5:1 G4:1 G4:1',
       'C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 | B4:1 C5:0.5 B4:0.5 A4:0.5 G4:0.5 | F#4:1 G4:0.5 A4:0.5 B4:0.5 G4:0.5 | A4:3',
@@ -73,6 +74,9 @@ const SONGS = [
     composer: '베토벤',
     note: '원곡 첫 부분',
     bpm: 330, // 16분음표 기준
+    // 8분의 3박자. 못갖춘마디(16분음표 2개)로 시작하니 앞에 16분음표 4개만큼 쉼을 넣어 마디를 맞춘다
+    meta: { bpm: 82.5, timeSig: [3, 8], keySig: 0 },
+    pickupRest: 4,
     right:
       'E5:1 D#5:1 | E5:1 D#5:1 E5:1 B4:1 D5:1 C5:1 | A4:2 R:1 C4:1 E4:1 A4:1 | B4:2 R:1 E4:1 G#4:1 B4:1 | ' +
       'C5:2 R:1 E4:1 E5:1 D#5:1 | E5:1 D#5:1 E5:1 B4:1 D5:1 C5:1 | A4:2 R:1 C4:1 E4:1 A4:1 | B4:2 R:1 E4:1 C5:1 B4:1 | A4:6',
@@ -86,6 +90,7 @@ const SONGS = [
     composer: '파헬벨',
     note: '쉬운 편곡',
     bpm: 84,
+    meta: { bpm: 84, timeSig: [4, 4], keySig: 2 },
     right: [
       'F#5:2 E5:2 | D5:2 C#5:2 | B4:2 A4:2 | B4:2 C#5:2',
       'D5:2 C#5:2 | B4:2 A4:2 | G4:2 F#4:2 | G4:2 E4:2',
@@ -130,6 +135,7 @@ const SONGS = [
     composer: '바흐',
     note: '1~11마디와 마무리 화음',
     bpm: 300,
+    meta: { bpm: 75, timeSig: [4, 4], keySig: 0 },
     right,
     left,
     legato: 0.97,
@@ -139,7 +145,13 @@ const SONGS = [
 const outDir = path.join(__dirname, '..', 'songs');
 fs.mkdirSync(outDir, { recursive: true });
 
-const index = { songs: [] };
+// 기존 목록(손으로 추가한 곡, repo 설정)은 남기고 이 도구가 만드는 곡만 바꾼다
+const indexPath = path.join(outDir, 'index.json');
+const index = fs.existsSync(indexPath) ? JSON.parse(fs.readFileSync(indexPath, 'utf8')) : { songs: [] };
+const upsert = (entry) => {
+  const i = index.songs.findIndex((x) => x.file === entry.file);
+  if (i >= 0) index.songs[i] = Object.assign(index.songs[i], entry); else index.songs.push(entry);
+};
 for (const s of SONGS) {
   const spb = 60 / s.bpm;
   const r = parseLine(s.right, 'R', spb, s.legato);
@@ -148,16 +160,17 @@ for (const s of SONGS) {
     throw new Error(`${s.title}: 오른손(${r.beats}박)과 왼손(${l.beats}박) 길이가 달라요`);
   }
   const notes = r.notes.concat(l.notes).sort((a, b) => a.start - b.start || a.pitch - b.pitch);
-  const bin = writeMidi(notes, s.title);
+  if (s.pickupRest) notes.forEach((n) => { n.start += s.pickupRest * spb; n.end += s.pickupRest * spb; });
+  const bin = writeMidi(notes, s.title, null, s.meta);
 
   // 다시 읽어서 확인
   const back = parseMidi(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
   if (back.notes.length !== notes.length) throw new Error(`${s.title}: 음표 수가 맞지 않아요`);
 
   fs.writeFileSync(path.join(outDir, s.file), Buffer.from(bin));
-  index.songs.push({ file: s.file, title: s.title, composer: s.composer, note: s.note });
+  upsert({ file: s.file, title: s.title, composer: s.composer, note: s.note });
   console.log(`${s.file}  ${s.title}  음표 ${notes.length}개  ${back.duration.toFixed(1)}초`);
 }
 
-fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+fs.writeFileSync(indexPath, JSON.stringify(index, null, 2) + '\n');
 console.log('songs/index.json 저장');
