@@ -640,6 +640,8 @@
     let correct = null;
     if (state.song && state.playing && settings.mode !== 'listen') correct = judgePress(pitch);
     state.pressed.set(pitch, { correct });
+    // 사용법 안내(튜토리얼)가 '건반을 눌러 보세요' 단계를 확인할 수 있게 알린다
+    window.dispatchEvent(new CustomEvent('piano:note', { detail: { pitch, source } }));
   }
 
   function handleNoteOff(pitch, source) {
@@ -746,6 +748,7 @@
   window.addEventListener('keydown', (e) => {
     if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (window.PracticeRecords && window.PracticeRecords.isOpen()) return;
+    if (window.PianoGuide && window.PianoGuide.blocksKeys(e)) return;
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
     if (e.code === 'Home') { e.preventDefault(); restart(); return; }
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -1389,5 +1392,5 @@
   requestAnimationFrame(frame);
 
   // 테스트·디버깅용
-  window.pianoApp = { state, settings, library, handleNoteOn, handleNoteOff, play, stop, seek, chooseSong };
+  window.pianoApp = { state, settings, library, synth, handleNoteOn, handleNoteOff, play, stop, seek, chooseSong, refreshMidi, initMidi };
 })();
