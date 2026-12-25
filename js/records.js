@@ -169,12 +169,13 @@
         Object.keys(from.levels).forEach((lv) => {
           const a = from.levels[lv] || {};
           const b = to.levels[lv] || {};
+          const cap = (x, max) => Math.min(max, Math.max(0, Math.round(Number(x)) || 0));
           to.levels[lv] = {
             step: Math.max(Number(a.step) || 0, Number(b.step) || 0),
-            best: Math.max(Number(a.best) || 0, Number(b.best) || 0),
-            stars: Math.max(Number(a.stars) || 0, Number(b.stars) || 0),
+            best: Math.max(cap(a.best, 100), cap(b.best, 100)),
+            stars: Math.max(cap(a.stars, 3), cap(b.stars, 3)),
             tries: Math.max(Number(a.tries) || 0, Number(b.tries) || 0),
-            fails: Math.min(Number(a.fails) || 0, Number(b.fails) || 0),
+            fails: b.tries ? cap(b.fails, 99) : cap(a.fails, 99),
             passedAt: b.passedAt || Number(a.passedAt) || null,
           };
         });

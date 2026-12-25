@@ -517,7 +517,7 @@ td.acc.low { color: var(--bad); }
 .empty { color: var(--muted); line-height: 1.6; }
 
 @media (max-width: 800px) {
-  .modal-body { grid-template-columns: 1fr; }
+  .modal-body { grid-template-columns: minmax(0, 1fr); }
   .student-col { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
   .stats { grid-template-columns: repeat(2, 1fr); }
 }
@@ -551,7 +551,7 @@ td.acc.low { color: var(--bad); }
 .intro-end { justify-content: flex-start; padding-top: 13vh; }
 .intro-start[hidden], .intro-end[hidden], .intro-story[hidden], .intro-bar[hidden] { display: none; }
 .intro-start h1 { margin: 0; font-size: clamp(44px, 8vw, 96px); font-weight: 700; letter-spacing: 0.04em; color: #fff3d6; text-shadow: 0 4px 30px rgba(255, 190, 90, 0.35); }
-.intro-end h2 { margin: 0; font-size: clamp(26px, 4vw, 48px); color: #fff3d6; }
+.intro-end h2 { word-break: keep-all; margin: 0; font-size: clamp(26px, 4vw, 48px); color: #fff3d6; }
 .intro-kicker { margin: 0; font-size: clamp(16px, 2vw, 22px); color: #e6c98f; letter-spacing: 0.08em; }
 .intro-note { margin: 4px 0 0; color: #9aa3b8; font-family: "Pretendard", "Malgun Gothic", sans-serif; font-size: 15px; }
 .intro-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
@@ -565,6 +565,8 @@ td.acc.low { color: var(--bad); }
   cursor: pointer;
 }
 #introOverlay button.primary { background: #ffa23a; border-color: #ffa23a; color: #1b1205; font-weight: 700; }
+#introOverlay .intro-end button:not(.primary) { background: rgba(20, 24, 40, 0.92); }
+#introOverlay button.lesson { font-size: 18px; font-weight: 700; border: 2px solid #ffa23a; }
 #introOverlay button.big { font-size: 20px; padding: 14px 34px; }
 #introOverlay button:hover { filter: brightness(1.1); }
 
@@ -749,7 +751,7 @@ td.acc.low { color: var(--bad); }
 .lm-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 22px; }
 .lm-head > div { flex: 1 1 320px; }
 .lm-head h1 { margin: 0 0 4px; font-family: "Gowun Batang", Batang, serif; font-size: 34px; }
-.lm-head p { margin: 0; color: var(--muted); font-size: 17px; }
+.lm-head p { word-break: keep-all; margin: 0; color: var(--muted); font-size: 17px; }
 .lm-who { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .lm-who select { max-width: 200px; color: var(--text); }
 
@@ -792,9 +794,9 @@ body.lesson-on #toolbar, body.lesson-on #progressWrap { display: none; }
 .lb-title { display: flex; align-items: baseline; gap: 10px; font-size: 18px; }
 .lb-title span { color: var(--muted); font-size: 16px; white-space: nowrap; }
 .lb-dots { flex: 1; display: flex; justify-content: center; }
-.dot { width: 12px; height: 12px; margin: 0 5px; border-radius: 50%; background: #3a4157; }
+.dot { width: 12px; height: 12px; margin: 0 5px; border-radius: 50%; background: #66708c; }
 button.dot { position: relative; width: 28px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; }
-button.dot::after { content: ""; position: absolute; left: 8px; top: 16px; width: 12px; height: 12px; border-radius: 50%; background: #3a4157; }
+button.dot::after { content: ""; position: absolute; left: 8px; top: 16px; width: 12px; height: 12px; border-radius: 50%; background: #66708c; }
 i.dot.done, button.dot.done::after { background: var(--good); }
 i.dot.now, button.dot.now::after { background: var(--accent); box-shadow: 0 0 0 3px rgba(79, 157, 255, 0.35); }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -835,10 +837,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .lc-checks input { flex: none; width: 24px; height: 24px; accent-color: var(--good); }
 .lc-count { display: flex; gap: 8px; }
 .lc-text .lc-count { margin-bottom: 16px; }
-.lc-count i { width: 26px; height: 8px; border-radius: 4px; background: #3a4157; }
+.lc-count i { width: 26px; height: 10px; border-radius: 5px; background: #66708c; }
 .lc-count i.now { background: var(--accent); }
 .lc-count i.ok { background: var(--good); }
-.lc-count i.no { background: var(--accent-2); }
+.lc-count i.no { background: transparent; border: 2px solid #ffd28a; }
 .lc-nums { display: flex; gap: 10px; margin-bottom: 14px; }
 .lc-nums button { flex: 1; min-height: 72px; padding: 0; font-size: 28px; font-weight: 700; }
 .lc-nums button.ok { background: var(--good); color: #0c2a1d; opacity: 1; }
@@ -853,11 +855,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .lc-score { margin: 0 0 6px !important; font-size: 64px !important; font-weight: 800; line-height: 1.15 !important; font-variant-numeric: tabular-nums; }
 .lc-score small { margin-left: 4px; font-size: 24px; font-weight: 400; }
 .pass .lc-score { color: var(--good); }
+.lc-part { display: inline-block; margin: 0 10px; }
 .lc-verdict { font-weight: 700; }
 .lc-tip, .lc-tips { color: #ffd28a; }
 .lc-tips, .lc-parts { margin: 0 auto 12px; padding-left: 22px; text-align: left; }
 .lc-stars { margin: 0 !important; font-size: 58px !important; line-height: 1.2 !important; }
-.lc-stars span { display: inline-block; margin: 0 4px; color: #3a4157; }
+.lc-stars span { display: inline-block; margin: 0 4px; color: #66708c; }
 .lc-stars span.on { color: #ffcf5a; }
 .lc-stars.pop span.on { animation: star-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .lc-stars.pop span:nth-child(2) { animation-delay: 0.18s; }
@@ -900,6 +903,63 @@ button:disabled { opacity: 0.45; cursor: default; }
   .lc-text p, .lc-text li, .result p, .result li { font-size: 17px; }
   .lm-in { padding: 18px 14px 32px; }
   .lm-head h1 { font-size: 28px; }
+  .lm-who { flex: 1; min-width: 0; white-space: nowrap; }
+  .lm-who select { flex: 1; min-width: 96px; }
+  .lm-head > button { padding: 0 10px; white-space: nowrap; }
   .lm-next { padding: 18px 16px; }
   .lm-next-row .primary { width: 100%; }
+}
+
+/* 전자칠판처럼 큰 화면: 멀리서도 읽히게 */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .lc-in { width: min(1480px, 100%); }
+  .lc-in.solo { width: min(980px, 100%); }
+  .lc-fig { flex-basis: 640px; }
+  .lc-text { flex-basis: 720px; }
+  .lc-text h2, .result h2 { font-size: 42px; }
+  .lc-text p, .lc-text li, .result p, .result li, .lc-checks label { font-size: 27px; }
+  .lc-acts button { min-height: 64px; font-size: 24px; }
+  .lc-ask, .lc-msg { font-size: 28px; }
+  .ls-text b { font-size: 26px; }
+  .ls-text span { font-size: 22px; }
+  .ls-acts button { min-height: 56px; font-size: 20px; }
+  .lb-title, .lb-title span, .lc-small { font-size: 22px; }
+  .lc-score { font-size: 92px !important; }
+  .lm-in { max-width: 1480px; }
+  .lm-card h4 { font-size: 21px; }
+  .lm-card p, .lm-card .lm-status { font-size: 18px; }
+}
+
+/* 가로로 든 휴대폰: 막대를 한 줄로 줄이고 그림과 글을 나란히 */
+@media (max-height: 500px) and (orientation: landscape) {
+  #lessonBar { flex-wrap: nowrap; padding: 4px 8px; }
+  .lb-title { order: 0; flex: 1 1 auto; min-width: 0; font-size: 15px; }
+  #lessonBar button { flex: none; min-height: 40px; padding: 0 10px; }
+  #lessonStrip { flex-wrap: nowrap; padding: 4px 8px; }
+  .ls-text { flex: 1 1 auto; min-width: 0; }
+  .ls-text b { font-size: 15px; }
+  .ls-text span { font-size: 14px; }
+  .ls-acts { width: auto; flex-wrap: nowrap; }
+  .ls-acts button { min-width: 0; min-height: 40px; }
+  #lessonCard { padding: 8px 14px; }
+  .lc-in:not(.drill):not(.solo) { flex-direction: row; gap: 20px; }
+  .lc-in:not(.drill) .lc-fig { flex: 0 1 40%; width: auto; }
+  .lc-in:not(.drill):not(.solo) .lc-text { flex: 1 1 60%; width: auto; }
+  .lc-fig svg { max-height: 62vh; }
+  .withkeys .lc-fig svg { max-height: 46vh; }
+  .lc-text h2, .result h2 { margin-bottom: 6px; font-size: 20px; }
+  .lc-text p, .lc-text li, .result p, .result li { margin-bottom: 4px; font-size: 15px; line-height: 1.45; }
+  .lc-checks { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .lc-checks label { min-height: 48px; font-size: 15px; }
+  .lc-acts { margin-top: 8px; }
+  .lc-acts button { min-height: 44px; }
+  .lc-in.drill { gap: 4px; }
+  .lc-in.drill .lc-small { display: none; }
+  .lc-prompt { font-size: 48px; }
+  .lc-ask, .lc-msg { font-size: 16px; }
+  .lc-fig.staff { width: auto; }
+  .lc-fig.staff svg { height: 100px; max-height: none; }
+  .lc-score { font-size: 36px !important; }
+  .lc-stars { font-size: 32px !important; }
+  .lc-nums button { min-height: 52px; }
 }

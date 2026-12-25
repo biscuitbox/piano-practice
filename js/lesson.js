@@ -24,7 +24,8 @@
   const name = (p) => api.noteName(p, false, app.settings.labels === 'letter' ? 'letter' : 'solfege');
   const isBlack = (p) => [1, 3, 6, 8, 10].includes(p % 12);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+  const starText = (n) => [1, 2, 3].map((i) => (i <= n ? '★' : '☆')).join('');
+  const isWord = (w) => { const c = w.replace(/["]/g, '').slice(-1).charCodeAt(0); return w + (c >= 0xac00 && (c - 0xac00) % 28 ? '이에요' : '예요'); };
 
   // ---------------------------------------------------------------- 화면 틀
   const map = document.createElement('div');
@@ -150,7 +151,8 @@
     rests: () => rows([
       { sym: restGlyph('rest4'), text: '4분쉼표 · 1박', beats: 1 },
       { sym: (x, y) => `<line x1="${x - 20}" x2="${x + 20}" y1="${y - 14}" y2="${y - 14}" stroke="#1b1b22" stroke-width="2"/><rect x="${x - 11}" y="${y - 23}" width="22" height="9" fill="#1b1b22"/>`, text: '2분쉼표 · 2박', beats: 2 },
-    ], '4분쉼표는 1박, 2분쉼표는 2박을 쉰다'),
+      { sym: (x, y) => `<line x1="${x - 20}" x2="${x + 20}" y1="${y - 23}" y2="${y - 23}" stroke="#1b1b22" stroke-width="2"/><rect x="${x - 11}" y="${y - 23}" width="22" height="9" fill="#1b1b22"/>`, text: '온쉼표 · 4박', beats: 4 },
+    ], '4분쉼표는 1박, 2분쉼표는 2박, 온쉼표는 4박을 쉰다'),
     eighths: () => rows([
       { sym: (x, y) => noteShape(x, y, false, true, true), text: '8분음표 · 반 박', beats: 0.5 },
       { sym: (x, y) => noteShape(x - 14, y, false, true) + noteShape(x + 14, y, false, true) + `<rect x="${x - 5.5}" y="${y - 55}" width="31" height="8" fill="#1b1b22"/>`, text: '두 개 · 1박', beats: 1 },
@@ -160,33 +162,33 @@
       const limb = (d, w, c) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
       return `<svg viewBox="0 0 420 300" role="img" aria-label="옆에서 본 바른 자세: 허리를 펴고 팔꿈치와 손목이 건반 높이와 비슷하다">
         <line x1="10" x2="410" y1="284" y2="284" stroke="#46506a" stroke-width="4" stroke-linecap="round"/>
-        <rect x="300" y="60" width="96" height="222" rx="8" fill="#2f3446"/><rect x="252" y="158" width="60" height="26" rx="4" fill="#2f3446"/>
+        <rect x="300" y="60" width="96" height="222" rx="8" fill="#56607d"/><rect x="252" y="158" width="60" height="26" rx="4" fill="#56607d"/>
         <rect x="246" y="148" width="58" height="11" rx="3" fill="#fbfbf7"/><rect x="270" y="142" width="30" height="7" rx="2" fill="#0b0d13"/>
-        <rect x="262" y="184" width="10" height="98" fill="#262b3a"/>
+        <rect x="262" y="184" width="10" height="98" fill="#454e68"/>
         <rect x="70" y="204" width="86" height="14" rx="6" fill="#6b4a34"/><rect x="80" y="216" width="9" height="66" fill="#4e3626"/><rect x="137" y="216" width="9" height="66" fill="#4e3626"/>
         ${limb('M140 190L212 194L206 272L228 274', 25, '#3c4a72')}
         ${limb('M138 188L140 104', 40, '#5b8def')}
         <circle cx="146" cy="56" r="26" fill="#f2cba6"/><path d="M120 56a27 27 0 0 1 48 -17q-16 6 -24 6q-4 18 -12 24q-10 -2 -12 -13z" fill="#3a2c28"/>
         ${limb('M142 106L152 150', 18, '#4474cf')}${limb('M152 150L236 143', 15, '#4474cf')}${limb('M238 142q10 -4 20 5', 12, '#f2cba6')}
         <line x1="112" x2="112" y1="30" y2="198" stroke="#3ddc97" stroke-width="3" stroke-dasharray="7 7"/>
-        <line x1="172" x2="298" y1="126" y2="126" stroke="#3ddc97" stroke-width="3" stroke-dasharray="7 7"/>
-        <text x="104" y="24" class="fig-tip">허리 곧게</text><text x="236" y="116" class="fig-tip">팔 = 건반 높이</text>
-        <text x="40" y="196" class="fig-tip">앞쪽 절반</text></svg>`;
+        <line x1="172" x2="298" y1="132" y2="132" stroke="#3ddc97" stroke-width="3" stroke-dasharray="7 7"/>
+        <text x="104" y="24" class="fig-tip">허리 곧게</text><text x="236" y="121" class="fig-tip">팔 = 건반 높이</text>
+        <text x="113" y="250" class="fig-tip" style="paint-order:stroke;stroke:#101218;stroke-width:7px">의자 앞쪽에</text></svg>`;
     },
     handshape: () => {
       const L = (d, w, c) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-      const keys = (y) => `<rect x="150" y="${y}" width="250" height="20" rx="4" fill="#fbfbf7"/><rect x="150" y="${y + 20}" width="250" height="8" fill="#262b3a"/>`;
+      const keys = (y, x = 150) => `<rect x="${x}" y="${y}" width="${400 - x}" height="20" rx="4" fill="#fbfbf7"/><rect x="${x}" y="${y + 20}" width="${400 - x}" height="8" fill="#262b3a"/>`;
       return `<svg viewBox="0 0 420 300" role="img" aria-label="위: 손가락을 둥글게 세운 좋은 손 모양. 아래: 손목이 꺼지고 손가락이 납작한 손 모양">
         ${keys(112)}
         <ellipse cx="258" cy="92" rx="24" ry="18" fill="#fff4d6" stroke="#d9c58d" stroke-width="2" stroke-dasharray="4 4"/>
-        ${L('M20 78L150 76', 30, '#5b8def')}${L('M160 74Q206 54 246 58', 26, '#f2cba6')}${L('M246 58Q296 58 304 101', 17, '#f2cba6')}
+        ${L('M20 78L150 76', 30, '#5b8def')}${L('M160 74Q206 54 246 58', 26, '#f2cba6')}${L('M246 58Q296 58 304 104', 17, '#f2cba6')}${L('M196 74Q222 84 236 105', 14, '#e3b48c')}
         <circle cx="386" cy="42" r="20" fill="#3ddc97"/><path d="M377 42l7 8l12 -15" fill="none" stroke="#0c2a1d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
         <text x="180" y="28" class="fig-tip">둥글게, 손끝으로</text>
         <line x1="10" x2="410" y1="156" y2="156" stroke="#2f3446" stroke-width="2"/>
-        ${keys(248)}
-        ${L('M20 236L140 262', 30, '#5b8def')}${L('M146 262Q190 234 232 226', 26, '#f2cba6')}${L('M232 226L322 238', 17, '#f2cba6')}
+        ${keys(248, 190)}
+        ${L('M20 236L140 262', 30, '#5b8def')}${L('M146 262Q190 234 232 226', 26, '#f2cba6')}${L('M232 226L322 240', 17, '#f2cba6')}
         <circle cx="386" cy="188" r="20" fill="#ff5d5d"/><path d="M378 180l16 16m0 -16l-16 16" stroke="#3a0d0d" stroke-width="5" stroke-linecap="round"/>
-        <text x="180" y="186" class="fig-tip">손목이 꺼지고 납작해요</text></svg>`;
+        <text x="180" y="186" class="fig-tip" style="fill:#ffb3b3">손목이 꺼지고 납작해요</text></svg>`;
     },
   };
 
@@ -244,7 +246,7 @@
           : !open ? '🔒 앞 레벨을 통과하면 열려요'
             : x.tries ? `시험 ${x.tries}번 봄 · 최고 ${x.best}점` : `약 ${l.minutes}분`;
         html += `<li class="lm-card ${st}"><span class="lm-no">${i + 1}</span><div class="lm-body"><h4>${l.title}</h4><p>${l.goal}</p><p class="lm-status">${status}</p>`;
-        if (open) html += `<div class="lm-acts"><button data-go="${i}" data-from="0">${x.passedAt ? '다시 배우기' : '레슨'}</button><button data-test="${i}">${x.passedAt ? '시험 다시' : '시험만 보기'}</button></div>`;
+        if (open) html += `<div class="lm-acts"><button data-go="${i}" data-from="0">${x.passedAt ? '다시 배우기' : '레슨'}</button><button data-test="${i}">${x.passedAt ? '시험 다시 보기' : '시험만 보기'}</button></div>`;
         html += '</div></li>';
       });
       html += '</ol></section>';
@@ -258,6 +260,7 @@
   }
 
   function openMap() {
+    if (S.rec) { $('recBtn').click(); return; } // 녹음 중이면 녹음부터 마친다
     if (cur) leaveLevel();
     if (S.playing) app.stop();
     renderMap();
@@ -355,9 +358,10 @@
       ? `<button class="dot${i === cur.at ? ' now' : i < cur.at ? ' done' : ''}" data-dot="${i}" aria-label="${i + 1}단계 ${esc(s.title)}"${i === cur.at ? ' aria-current="step"' : ''}></button>`
       : `<i class="dot${i === cur.at ? ' now' : i < cur.at ? ' done' : ''}"></i>`)).join('');
     const free = cur.kind !== 'test';
+    const over = cur.at >= n; // 시험이 끝나 결과를 보는 중
     bar.innerHTML = `
-      <button data-lb="map">${cur.kind === 'test' ? '✕ 시험 그만두기' : '← 레슨 목록'}</button>
-      <div class="lb-title"><b>레벨 ${cur.index + 1} · ${cur.level.title}</b><span>${label} ${Math.min(cur.at + 1, n)}/${n}</span></div>
+      <button data-lb="map">${cur.kind === 'test' && !over ? '✕ 시험 그만두기' : '← 레슨 목록'}</button>
+      <div class="lb-title"><b>레벨 ${cur.index + 1} · ${cur.level.title}</b><span>${over ? '시험 결과' : `${label} ${cur.at + 1}/${n}`}</span></div>
       <div class="lb-dots">${dots}</div>
       <button data-lb="keys" aria-pressed="${isBig()}">${isBig() ? '전체 건반 보기' : '건반 크게 보기'}</button>
       ${free ? `<button data-lb="prev"${cur.at === 0 ? ' disabled' : ''}>이전</button><button data-lb="next">${cur.at >= n - 1 ? '시험 보기' : '다음'}</button>` : ''}`;
@@ -473,7 +477,7 @@
     step.tries = 0;
     step.locked = false;
     card.innerHTML = `<div class="lc-in"><div class="lc-fig">${handsSvg(q.hand, q.f)}</div><div class="lc-text">
-      ${dotsHtml(step.def.count, step.marks)}<h2>${HAND[q.hand]} 이 손가락은 몇 번?</h2>
+      ${dotsHtml(step.def.count, step.marks)}<h2>색칠한 ${HAND[q.hand]} 손가락은 몇 번일까요?</h2>
       <div class="lc-nums">${[1, 2, 3, 4, 5].map((n) => `<button data-num="${n}">${n}</button>`).join('')}</div>
       <p class="lc-msg" role="status">&nbsp;</p></div></div>`;
   }
@@ -566,7 +570,7 @@
     const marks = new Map();
     const [lo, hi] = S.layout ? [S.layout.lo, S.layout.hi] : [21, 108];
     if (def.kind === 'black') for (let p = lo; p <= hi; p++) { if (q.pcs.includes(p % 12)) marks.set(p, { text: '', hand: 'R' }); }
-    else if (def.any) for (let p = lo; p <= hi; p++) { if (p % 12 === q % 12 && !step.used.has(p)) marks.set(p, { text: name(p), hand: 'R' }); }
+    else if (def.any) for (let p = lo; p <= hi; p++) { if (p % 12 === q % 12 && !(def.spread && step.used.has(p))) marks.set(p, { text: name(p), hand: 'R' }); }
     else marks.set(q, { text: name(q), hand: handOf(def) });
     api.setMarks(marks);
   }
@@ -601,7 +605,7 @@
       step.wrong.set(k, (step.wrong.get(k) || 0) + 1);
     }
     const what = isBlack(pitch) ? '검은건반' : `"${name(pitch)}"`;
-    say(msg, step.tries >= 2 ? `누른 건 ${what}예요. 색칠한 건반을 눌러 봐요.` : `누른 건 ${what}예요. 다시 찾아볼까요?`, 'no');
+    say(msg, step.tries >= 2 ? `누른 건 ${isWord(what)}. 색칠한 건반을 눌러 봐요.` : `누른 건 ${isWord(what)}. 다시 찾아볼까요?`, 'no');
     if (step.tries >= 2) hint();
   }
 
@@ -813,7 +817,7 @@
     api.keysOnly(use, opts);
     resultCard(`<h2>레벨 ${cur.index + 1} 시험</h2><ol class="lc-parts">${level.test.parts.map((d) => `<li>${partName(d)}</li>`).join('')}</ol>
       <p><b>${level.test.pass}점</b> 이상이면 통과예요.${level.test.parts.length > 1 ? ` 두 부분의 평균으로 계산하고, 각 부분도 ${PART_MIN}점을 넘어야 해요.` : ''}</p>
-      ${cur.tempo < 1 ? `<p class="lc-tip">이번에는 ${speedText(cur.tempo)} 빠르기로 천천히 봐요. 별은 2개까지 받고, 통과한 뒤 원래 빠르기로 다시 도전할 수 있어요.</p>` : ''}
+      ${cur.tempo < 1 ? `<p class="lc-tip">이번에는 원래 빠르기의 ${speedText(cur.tempo)}로 천천히 봐요. 별은 2개까지 받고, 통과한 뒤 원래 빠르기로 다시 도전할 수 있어요.</p>` : ''}
       <div class="lc-acts"><button data-lc="lesson">레슨으로 돌아가기</button><button class="primary" data-lc="begin">시험 시작</button></div>`);
   }
 
@@ -852,7 +856,7 @@
     const songs = results.filter((r) => r.weak.t === 'play').length;
     const tips = results.map((r) => { const t = weakText(r.weak); return t && r.weak.t === 'play' && songs > 1 ? `${buildSong(r.weak.def.song).title}: ${t}` : t; }).filter(Boolean);
     const tipHtml = tips.length ? `<ul class="lc-tips">${tips.map((t) => `<li>${t}</li>`).join('')}</ul>` : '';
-    const parts = results.length > 1 ? `<p>${results.map((r, i) => `${partName(cur.steps[i])} ${r.score}점`).join(' · ')}</p>` : '';
+    const parts = results.length > 1 ? `<p>${results.map((r, i) => `<span class="lc-part">${partName(cur.steps[i])} ${r.score}점</span>`).join(' ')}</p>` : '';
     const warn = saved ? '' : '<p class="lc-tip">이 브라우저에 진도를 저장하지 못했어요.</p>';
     cur.at = cur.steps.length;
     renderBar();
@@ -871,7 +875,7 @@
     const near = score >= level.test.pass - NEAR;
     const reason = lowPart && score >= level.test.pass ? `한 부분이 ${PART_MIN}점보다 낮았어요.` : `통과까지 ${Math.max(1, level.test.pass - score)}점 남았어요.`;
     const useReview = near && cur.review.length;
-    resultCard(`<h2>${near ? '거의 다 왔어요' : '조금 더 연습하고 올라가요'}</h2><p class="lc-score">${score}<small>점</small></p>${parts}
+    resultCard(`<h2>${near ? '거의 다 왔어요' : '조금만 더 연습해 볼까요?'}</h2><p class="lc-score">${score}<small>점</small></p>${parts}
       <p class="lc-verdict">${reason} ${useReview ? '약한 부분만 연습하고 다시 시험을 봐요.' : '레슨을 처음부터 한 번 더 하면 훨씬 쉬워질 거예요.'}</p>${tipHtml}
       ${x.fails >= 3 ? '<p class="lc-tip">여러 번 도전했네요. 잠깐 쉬었다 하거나 선생님께 손 모양을 봐 달라고 해 보세요.</p>' : ''}${warn}
       <div class="lc-acts">${cur.review.length ? `<button data-lc="review"${useReview ? ' class="primary"' : ''}>약한 부분만 연습</button>` : ''}

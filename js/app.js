@@ -346,6 +346,8 @@
   }
 
   async function chooseSong(v) {
+    // 곡을 받아 오는 사이에 레슨을 시작했으면 곡은 바꾸지 않고 고른 것만 기억했다가, 레슨이 끝나면 연다
+    const keepForLater = () => { if (state.lesson) state.selectValue = v; return !!state.lesson; };
     try {
       if (v === '__refresh') {
         renderSongSelect();
@@ -360,10 +362,12 @@
         if (!song) throw new Error('공유 곡을 찾을 수 없어요. 🔄 새로 고침을 눌러 보세요.');
         toast(`'${song.title}' 불러오는 중…`);
         const bytes = await window.SongLibrary.fetchSharedBytes(song);
+        if (keepForLater()) return;
         openMidiBytes(song.title, bytes, 'shared', song.id);
         $('toast').classList.remove('show');
       } else if (v.startsWith('local:')) {
         const rec = await window.SongLibrary.getLocal(v.slice(6));
+        if (keepForLater()) return;
         openMidiBytes(rec.title, rec.bytes, 'local', rec.id);
       } else {
         loadBuiltin(v);
@@ -786,7 +790,9 @@
     if (settings.mode === 'wait') {
       const g = state.groups[state.waitIdx];
       const early = g ? (g.start - state.t) / settings.speed : Infinity;
-      if (g && g.pending.has(pitch) && (state.waiting || early <= EARLY_WINDOW)) {
+      // 레슨은 '칠 때까지 기다린다'고 안내하므로, 순서만 맞으면 일찍 눌러도 맞은 것으로 보고 그 음까지 바로 간다
+      if (g && g.pending.has(pitch) && (state.waiting || early <= EARLY_WINDOW || state.lesson)) {
+        if (state.lesson && early > EARLY_WINDOW) state.t = g.start;
         g.pending.delete(pitch);
         const n = g.notes.find((x) => x.pitch === pitch && !x.hit);
         if (n) { n.hit = true; addEffect(n); trace({ hit: true, note: n }); }
@@ -1909,12 +1915,13 @@
 
   // ---------------------------------------------------------------- 레슨 (js/lesson.js 에서 부른다)
   const lessonApi = {
+    octave: 4, // 레슨 전의 컴퓨터 키보드 옥타브
     // 레슨 시작: 지금 설정을 따로 두고 잠깐 바꿔 쓴다
     enter() {
       if (state.lesson) return;
-      if (state.rec) stopRecording();
       stop();
       settingsBackup = Object.assign({}, settings);
+      lessonApi.octave = state.octave;
       state.lesson = { spb: 1, num: 4, leadIn: 0, range: null, metronome: false, fingers: false, hideHints: false, marks: null, trace: [], onFinish() {} };
       $('settingsPanel').hidden = true;
       $('resultOverlay').hidden = true;
@@ -1928,6 +1935,7 @@
       Object.assign(settings, settingsBackup);
       settingsBackup = null;
       state.lesson = null;
+      state.octave = lessonApi.octave;
       state.layout = null;
       syncSettingInputs();
       updateSegs();
@@ -1998,7 +2006,8 @@
       const exists = wantedSong.startsWith('shared:')
         ? library.shared.some((x) => 'shared:' + x.id === wantedSong)
         : library.local.some((x) => 'local:' + x.id === wantedSong);
-      if (exists && !state.playing && !state.lesson) chooseSong(wantedSong);
+      if (exists && state.lesson) state.selectValue = wantedSong;
+      else if (exists && !state.playing) chooseSong(wantedSong);
     }
   });
   initMidi();

@@ -455,7 +455,7 @@
       <h2>이제 당신의 첫 곡을 시작해 볼까요?</h2>
       <div class="intro-actions">
         <button class="primary big" data-act="to-tour">사용법 알아보기</button>
-        <button data-act="to-lesson">🎓 피아노가 처음이에요 (레슨)</button>
+        <button class="lesson" data-act="to-lesson">🎓 피아노가 처음이에요 (레슨)</button>
         <button data-act="to-app">바로 연습하기</button>
       </div>
     </div>
