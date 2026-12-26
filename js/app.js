@@ -1052,6 +1052,7 @@
       el.textContent = '건반 없음 — 화면 건반을 누르거나 컴퓨터 키보드(A~K)로 칠 수 있어요';
       el.className = '';
     }
+    window.dispatchEvent(new CustomEvent('piano:midi')); // 레슨 화면이 건반 조작 안내를 켜고 끈다
   }
 
   async function initMidi() {
@@ -1308,7 +1309,7 @@
         ctx.globalAlpha = 0.75;
         return HAND_COLOR[autoKeys.get(k.pitch)] || HAND_COLOR.R;
       }
-      if (marks && marks.has(k.pitch)) return HAND_COLOR[marks.get(k.pitch).hand] || HAND_COLOR.R;
+      if (marks && marks.has(k.pitch)) return marks.get(k.pitch).color || HAND_COLOR[marks.get(k.pitch).hand] || HAND_COLOR.R;
       return null;
     }
 
