@@ -955,9 +955,12 @@
 
   // ---------------------------------------------------------------- 건반으로 조작하기
   // 피아노 앞에 앉은 채로 레슨을 이어 갈 수 있게, 곡과 문제에 쓰지 않는 양 끝 건반을 버튼처럼 쓴다.
-  // 건반 수는 MIDI로 알 수 없으므로, 지금까지 눌린 음이 모두 들어가는 가장 작은 건반(49·61·76·88)의 양 끝으로 본다.
-  const BOARDS = [[36, 84], [36, 96], [28, 103], [21, 108]];
+  // 건반 수는 MIDI로 알 수 없으므로, 지금까지 눌린 음이 모두 들어가는 가장 작은 건반(49·61·73·76·88)의 양 끝으로 본다.
+  const BOARDS = [[36, 84], [36, 96], [28, 100], [28, 103], [21, 108]];
   let seen = [60, 60]; // 연결된 건반에서 지금까지 눌린 가장 낮은 음과 높은 음
+  let sure = false; // 맨 끝 건반을 버튼으로 쓴 적이 있어 건반 크기를 믿을 수 있는가
+  let asked = { pitch: 0, until: 0 }; // 맨 끝인지 확실하지 않아 한 번 더 눌러 달라고 한 건반
+  let device = ''; // 마지막으로 연결된 건반 이름
   const NAV_COLOR = '#c4b5fd';
   let pickEl = null; // 지금 골라 둔 버튼
   let keysAt = 0; // 이 시각 전에 누른 것은 무시한다 (화면이 바뀐 직후의 두 번 눌림 방지)
@@ -969,25 +972,43 @@
     if (!S.lesson || !step || !step.base) return;
     const marks = new Map(step.base);
     const mode = keysMode();
-    const [lo, hi] = api.range();
-    if (midiOn() && hi - lo >= 48) {
-      if (mode === 'nav') marks.set(lo, { text: '◀', color: NAV_COLOR });
-      if (mode === 'nav' || mode === 'run') marks.set(hi, { text: '▶', color: NAV_COLOR });
+    const ends = screenEnds();
+    if (midiOn() && ends) {
+      if (mode === 'nav') marks.set(ends[0], { text: '◀', color: NAV_COLOR });
+      if (mode === 'nav' || mode === 'run') marks.set(ends[1], { text: '▶', color: NAV_COLOR });
     }
     api.setMarks(marks);
   }
 
-  // 누른 건반이 맨 끝이면 'low' 또는 'high'. 화면 건반은 화면에 보이는 양 끝으로 본다
+  const board = () => BOARDS.find(([lo, hi]) => lo <= seen[0] && seen[1] <= hi) || null;
+
+  // 화면 건반에서 버튼으로 쓰는 양 끝. 연결된 건반의 크기를 알면 그 끝, 모르면 화면에 보이는 끝
+  function screenEnds() {
+    const [lo, hi] = cur ? api.range() : [0, 0];
+    if (hi - lo < 48) return null;
+    const b = sure && board();
+    return b ? [Math.max(lo, b[0]), Math.min(hi, b[1])] : [lo, hi];
+  }
+
+  // 건반을 마음껏 눌러 보는 설명 단계인가
+  const exploring = () => !!(map.hidden && cert.hidden && step && step.type === 'info' && step.def.keys && !card.classList.contains('result'));
+
+  // 누른 건반이 맨 끝이면 'low' 또는 'high'. 맨 끝일 수도 있지만 확실하지 않으면 'ask'
   function endOf(pitch, source) {
-    let ends = null;
-    if (source === 'midi') {
-      seen = [Math.min(seen[0], pitch), Math.max(seen[1], pitch)];
-      ends = BOARDS.find(([lo, hi]) => lo <= seen[0] && seen[1] <= hi);
-    } else {
-      const r = cur ? api.range() : [0, 0];
-      if (r[1] - r[0] >= 48) ends = r;
+    const side = (b) => (!b ? '' : pitch === b[0] ? 'low' : pitch === b[1] ? 'high' : '');
+    if (source !== 'midi') return side(screenEnds());
+    seen = [Math.min(seen[0], pitch), Math.max(seen[1], pitch)];
+    const end = side(board());
+    if (sure ? end || exploring() : end && !exploring()) return end;
+    // 옥타브 버튼 때문에 크기를 잘못 짐작했거나, 설명을 보며 눌러 보는 중일 수 있다 → 같은 건반을 한 번 더 누르면 맨 끝으로 믿는다
+    const guess = BOARDS.find((b) => side(b));
+    if (!guess) return '';
+    if (asked.pitch === pitch && performance.now() < asked.until) {
+      if (!end) seen = guess.slice();
+      return side(guess);
     }
-    return !ends ? '' : pitch === ends[0] ? 'low' : pitch === ends[1] ? 'high' : '';
+    asked = { pitch, until: performance.now() + 2500 };
+    return 'ask';
   }
 
   const shown = (el) => el.offsetParent !== null && !el.disabled;
@@ -1001,8 +1022,7 @@
     const main = Array.from((card.hidden ? strip : card).querySelectorAll('button')).filter(shown).sort((a, b) => b.classList.contains('primary') - a.classList.contains('primary'));
     const side = Array.from(bar.querySelectorAll('[data-lb="next"], [data-lb="prev"], [data-lb="map"]')).filter((b) => shown(b) && !(b.dataset.lb === 'next' && card.querySelector('[data-lc="next"]') && !card.hidden));
     // 건반을 마음껏 눌러 보는 설명 단계에서는 실수로 레슨 밖으로 나가지 않게 '레슨 목록'을 뺀다
-    const free = step && step.type === 'info' && step.def.keys && !card.classList.contains('result');
-    return boxes.concat(main, free ? side.filter((b) => b.dataset.lb !== 'map') : side);
+    return boxes.concat(main, exploring() ? side.filter((b) => b.dataset.lb !== 'map') : side);
   }
 
   // 지금 양 끝 건반을 버튼으로 쓰는가. 아니면 그 까닭을 안내 문구로 돌려준다
@@ -1054,8 +1074,15 @@
     if (!end || !midiOn() || covered()) return false;
     const mode = keysMode();
     if (mode !== 'nav' && !(mode === 'run' && end === 'high')) return false;
+    if (end === 'ask') {
+      [keysBar].concat(Array.from(document.querySelectorAll('.lk-map'))).forEach((line) => { line.innerHTML = '<span>맨 끝 건반인가요? <u>한 번 더</u> 누르면 버튼으로 쓸게요</span>'; });
+      clearTimeout(asked.timer);
+      asked.timer = setTimeout(refreshKeys, 2500);
+      return false;
+    }
     if (performance.now() < keysAt) return true;
-    if (mode === 'run') { keysAt = performance.now() + 400; startPlay(); ignoreNotes(); return true; }
+    if (source === 'midi' && !sure) { sure = true; showMarks(); }
+    if (mode === 'run') { keysAt = performance.now() + 400; startPlay(); ignoreNotes(pitch); return true; }
     const list = targets();
     if (!list.length) return true;
     const at = Math.max(0, list.indexOf(pickEl));
@@ -1066,26 +1093,30 @@
       el.scrollIntoView({ block: 'nearest' });
       return true;
     }
-    keysAt = performance.now() + 250;
+    keysAt = performance.now() + (/^(slower|faster)$/.test(list[at].dataset.ls) ? 100 : 250);
     list[at].click();
-    ignoreNotes();
+    ignoreNotes(pitch);
     refreshKeys();
     if (pickEl) pickEl.focus({ preventScroll: true });
     return true;
   }
 
   // 버튼으로 쓴 건반이 두 번 튀거나 옆 건반이 같이 눌려도 답이나 연주로 세지 않게 잠깐 쉰다
-  function ignoreNotes() { if (S.lesson) S.lesson.ignoreUntil = performance.now() + 400; }
+  function ignoreNotes(used) {
+    const until = performance.now() + 400;
+    if (S.lesson) S.lesson.ignores = (p) => performance.now() < until && Math.abs(p - used) <= 3;
+  }
 
   window.addEventListener('piano:midi', () => {
-    seen = [60, 60]; // 다른 건반으로 바꿔 꽂았을 수 있다
+    const now = midiOn() ? $('midiStatus').textContent : device;
+    if (now !== device) { device = now; seen = [60, 60]; sure = false; } // 다른 건반으로 바꿔 꽂음
     if (cur || !map.hidden) { refreshKeys(); showMarks(); }
   });
   card.addEventListener('change', refreshKeys);
 
   window.addEventListener('piano:note', (e) => {
     if (navNote(e.detail.pitch, e.detail.source)) return;
-    if (!step || performance.now() < S.lesson.ignoreUntil) return;
+    if (!step || (S.lesson && S.lesson.ignores(e.detail.pitch))) return;
     if (step.onNote) step.onNote(e.detail.pitch);
     else if (step.type === 'play') playNote();
   });

@@ -770,7 +770,7 @@
     }
     let correct = null;
     // 레슨: 버튼으로 쓴 건반이 두 번 튀거나 옆 건반이 같이 눌린 것은 채점하지 않는다
-    const ignored = state.lesson && performance.now() < state.lesson.ignoreUntil;
+    const ignored = state.lesson && state.lesson.ignores(pitch);
     if (state.song && state.playing && settings.mode !== 'listen' && !ignored) correct = judgePress(pitch);
     state.pressed.set(pitch, { correct });
     // 사용법 안내(튜토리얼)가 '건반을 눌러 보세요' 단계를 확인할 수 있게 알린다
@@ -1933,7 +1933,7 @@
       stop();
       settingsBackup = Object.assign({}, settings);
       lessonApi.octave = state.octave;
-      state.lesson = { spb: 1, num: 4, leadIn: 0, range: null, metronome: false, fingers: false, hideHints: false, marks: null, ignoreUntil: 0, trace: [], onFinish() {} };
+      state.lesson = { spb: 1, num: 4, leadIn: 0, range: null, metronome: false, fingers: false, hideHints: false, marks: null, ignores: () => false, trace: [], onFinish() {} };
       $('settingsPanel').hidden = true;
       $('resultOverlay').hidden = true;
       state.layout = null;
