@@ -449,8 +449,8 @@
 
   function runInfo(def) {
     if (def.keys) {
-      const marks = navMarks(def.keys.map(([p, text, hand]) => [p, { text: /^\d$/.test(text) ? text : name(p), hand }]));
-      api.setMarks(marks);
+      step.base = def.keys.map(([p, text, hand]) => [p, { text: /^\d$/.test(text) ? text : name(p), hand }]);
+      showMarks();
       if (def.keys.some((k) => /^\d$/.test(k[1]))) app.settings.labels = api.userLabels();
     }
     card.innerHTML = `<div class="lc-in${def.fig ? '' : ' solo'}${def.keys ? ' withkeys' : ''}">${def.fig ? `<div class="lc-fig">${FIGS[def.fig]()}</div>` : ''}
@@ -679,7 +679,8 @@
     }, opts));
     step.wrongRun = 0;
     step.reading = reading;
-    if (step.phase === 'ready') api.setMarks(navMarks([]));
+    step.base = [];
+    showMarks();
   }
 
   const MODE_NOTE = { wait: '맞는 건반을 칠 때까지 기다려요', play: '음악이 멈추지 않고 흘러가요', rhythm: '아무 건반이나 박자에 맞춰 눌러요' };
@@ -717,7 +718,9 @@
       step.speed = Math.round(Math.max(0.5, Math.min(1.2, step.speed + (a === 'slower' ? -0.1 : 0.1))) * 100) / 100;
       app.settings.speed = step.speed;
       renderStrip();
-      strip.querySelector(`[data-ls="${a}"]`).focus({ preventScroll: true });
+      const again = strip.querySelector(`[data-ls="${a}"]`);
+      again.focus({ preventScroll: true });
+      if (midiOn()) setPick(again); // 이어서 여러 번 누를 수 있게
     }
   });
 
@@ -952,9 +955,9 @@
 
   // ---------------------------------------------------------------- 건반으로 조작하기
   // 피아노 앞에 앉은 채로 레슨을 이어 갈 수 있게, 곡과 문제에 쓰지 않는 양 끝 건반을 버튼처럼 쓴다.
-  // 49건반(도2~도6)부터 88건반까지 '맨 끝 건반'이 모두 들어가도록 넉넉하게 잡는다.
-  const LOW_END = 36;
-  const HIGH_END = 84;
+  // 건반 수는 MIDI로 알 수 없으므로, 지금까지 눌린 음이 모두 들어가는 가장 작은 건반(49·61·76·88)의 양 끝으로 본다.
+  const BOARDS = [[36, 84], [36, 96], [28, 103], [21, 108]];
+  let seen = [60, 60]; // 연결된 건반에서 지금까지 눌린 가장 낮은 음과 높은 음
   const NAV_COLOR = '#c4b5fd';
   let pickEl = null; // 지금 골라 둔 버튼
   let keysAt = 0; // 이 시각 전에 누른 것은 무시한다 (화면이 바뀐 직후의 두 번 눌림 방지)
@@ -962,13 +965,29 @@
   function armKeys(ms) { keysAt = performance.now() + ms; setPick(null); }
 
   // 화면 건반에 양 끝 표시를 더한 음 목록
-  function navMarks(list) {
-    const marks = new Map(list);
-    if (midiOn()) {
-      if (!marks.has(LOW_END)) marks.set(LOW_END, { text: '◀', color: NAV_COLOR });
-      if (!marks.has(HIGH_END)) marks.set(HIGH_END, { text: '▶', color: NAV_COLOR });
+  function showMarks() {
+    if (!S.lesson || !step || !step.base) return;
+    const marks = new Map(step.base);
+    const mode = keysMode();
+    const [lo, hi] = api.range();
+    if (midiOn() && hi - lo >= 48) {
+      if (mode === 'nav') marks.set(lo, { text: '◀', color: NAV_COLOR });
+      if (mode === 'nav' || mode === 'run') marks.set(hi, { text: '▶', color: NAV_COLOR });
     }
-    return marks;
+    api.setMarks(marks);
+  }
+
+  // 누른 건반이 맨 끝이면 'low' 또는 'high'. 화면 건반은 화면에 보이는 양 끝으로 본다
+  function endOf(pitch, source) {
+    let ends = null;
+    if (source === 'midi') {
+      seen = [Math.min(seen[0], pitch), Math.max(seen[1], pitch)];
+      ends = BOARDS.find(([lo, hi]) => lo <= seen[0] && seen[1] <= hi);
+    } else {
+      const r = cur ? api.range() : [0, 0];
+      if (r[1] - r[0] >= 48) ends = r;
+    }
+    return !ends ? '' : pitch === ends[0] ? 'low' : pitch === ends[1] ? 'high' : '';
   }
 
   const shown = (el) => el.offsetParent !== null && !el.disabled;
@@ -981,7 +1000,9 @@
     const boxes = Array.from(card.querySelectorAll('.lc-checks input')).filter((x) => shown(x) && !x.checked);
     const main = Array.from((card.hidden ? strip : card).querySelectorAll('button')).filter(shown).sort((a, b) => b.classList.contains('primary') - a.classList.contains('primary'));
     const side = Array.from(bar.querySelectorAll('[data-lb="next"], [data-lb="prev"], [data-lb="map"]')).filter((b) => shown(b) && !(b.dataset.lb === 'next' && card.querySelector('[data-lc="next"]') && !card.hidden));
-    return boxes.concat(main, side);
+    // 건반을 마음껏 눌러 보는 설명 단계에서는 실수로 레슨 밖으로 나가지 않게 '레슨 목록'을 뺀다
+    const free = step && step.type === 'info' && step.def.keys && !card.classList.contains('result');
+    return boxes.concat(main, free ? side.filter((b) => b.dataset.lb !== 'map') : side);
   }
 
   // 지금 양 끝 건반을 버튼으로 쓰는가. 아니면 그 까닭을 안내 문구로 돌려준다
@@ -996,7 +1017,7 @@
   }
 
   const KEYS_TEXT = {
-    nav: '<b>건반으로 조작</b><span><i>▶</i> 오른쪽 끝<em> 건반</em>: 누르기</span><span><i>◀</i> 왼쪽 끝<em> 건반</em>: 다른 버튼<em> 고르기</em></span>',
+    nav: '<b>건반으로 조작</b><span><i>◀</i> 왼쪽 끝<em> 건반</em>: 다른 버튼<em> 고르기</em></span><span><i>▶</i> 오른쪽 끝<em> 건반</em>: <u>보라 테두리</u><em> 버튼</em> 누르기</span>',
     quiz: '<b>건반으로 답하기</b><span>번호가 적힌 건반을 눌러요</span>',
     drill: '<b>건반으로 답하기</b><span>맞는 건반을 눌러요</span>',
     run: '<b>연주 중</b><span><i>▶</i> 오른쪽 끝 건반: 처음부터 다시</span>',
@@ -1014,8 +1035,10 @@
   function refreshKeys() {
     const mode = keysMode();
     const on = midiOn() && !!mode;
-    const mapBar = map.querySelector('.lk-map');
-    if (mapBar) { mapBar.hidden = !on || map.hidden; mapBar.innerHTML = KEYS_TEXT.nav; }
+    [map, cert].forEach((box) => {
+      const line = box.querySelector('.lk-map');
+      if (line) { line.hidden = !on || box.hidden; line.innerHTML = KEYS_TEXT.nav; }
+    });
     keysBar.hidden = !on || !cur;
     if (on && cur) keysBar.innerHTML = KEYS_TEXT[mode];
     if (!on || mode !== 'nav') { setPick(null); return; }
@@ -1026,33 +1049,43 @@
   const covered = () => window.PracticeRecords.isOpen() || !$('recDialog').hidden || !$('settingsPanel').hidden || (window.PianoGuide && window.PianoGuide.isOpen());
 
   // 양 끝 건반이면 처리하고 true
-  function navNote(pitch) {
-    if (!midiOn() || covered() || (pitch > LOW_END && pitch < HIGH_END)) return false;
+  function navNote(pitch, source) {
+    const end = endOf(pitch, source);
+    if (!end || !midiOn() || covered()) return false;
     const mode = keysMode();
-    if (mode !== 'nav' && !(mode === 'run' && pitch >= HIGH_END)) return false;
+    if (mode !== 'nav' && !(mode === 'run' && end === 'high')) return false;
     if (performance.now() < keysAt) return true;
-    if (mode === 'run') { keysAt = performance.now() + 400; startPlay(); return true; }
+    if (mode === 'run') { keysAt = performance.now() + 400; startPlay(); ignoreNotes(); return true; }
     const list = targets();
     if (!list.length) return true;
     const at = Math.max(0, list.indexOf(pickEl));
-    if (pitch <= LOW_END) {
+    if (end === 'low') {
       const el = list[(at + 1) % list.length];
       setPick(el);
+      el.focus({ preventScroll: true });
       el.scrollIntoView({ block: 'nearest' });
       return true;
     }
     keysAt = performance.now() + 250;
     list[at].click();
+    ignoreNotes();
     refreshKeys();
+    if (pickEl) pickEl.focus({ preventScroll: true });
     return true;
   }
 
-  window.addEventListener('piano:midi', () => { if (cur || !map.hidden) refreshKeys(); });
+  // 버튼으로 쓴 건반이 두 번 튀거나 옆 건반이 같이 눌려도 답이나 연주로 세지 않게 잠깐 쉰다
+  function ignoreNotes() { if (S.lesson) S.lesson.ignoreUntil = performance.now() + 400; }
+
+  window.addEventListener('piano:midi', () => {
+    seen = [60, 60]; // 다른 건반으로 바꿔 꽂았을 수 있다
+    if (cur || !map.hidden) { refreshKeys(); showMarks(); }
+  });
   card.addEventListener('change', refreshKeys);
 
   window.addEventListener('piano:note', (e) => {
-    if (navNote(e.detail.pitch)) return;
-    if (!step) return;
+    if (navNote(e.detail.pitch, e.detail.source)) return;
+    if (!step || performance.now() < S.lesson.ignoreUntil) return;
     if (step.onNote) step.onNote(e.detail.pitch);
     else if (step.type === 'play') playNote();
   });
@@ -1066,6 +1099,7 @@
       <div class="modal-head"><h2>피아노 레슨 수료증</h2><button data-ct="close" aria-label="닫기">✕</button></div>
       <canvas width="1400" height="990"></canvas>
       <div class="cert-foot"><label>이름 <input type="text" maxlength="20" autocomplete="off"></label><button class="primary" data-ct="save">그림으로 저장</button></div>
+      <div class="lk-map" hidden></div>
     </div>`;
   document.body.appendChild(cert);
 
@@ -1135,7 +1169,7 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }, 'image/png');
   });
-  window.addEventListener('keydown', (e) => { if (!cert.hidden && e.code === 'Escape') { cert.hidden = true; e.stopImmediatePropagation(); } }, true);
+  window.addEventListener('keydown', (e) => { if (!cert.hidden && e.code === 'Escape') { cert.hidden = true; refreshKeys(); e.stopImmediatePropagation(); } }, true);
 
   // ---------------------------------------------------------------- 단축키. true 를 돌려주면 자유 연습의 단축키로 넘기지 않는다
   function handleKey(e) {

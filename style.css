@@ -884,6 +884,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 #lessonKeys, .lk-map { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 28px; padding: 9px 14px; background: #2a2547; color: #ece8ff; font-size: 17px; }
 #lessonKeys[hidden], .lk-map[hidden] { display: none; }
 #lessonKeys em, .lk-map em { font-style: normal; }
+#lessonKeys u, .lk-map u { text-decoration: none; border-bottom: 2px solid #c4b5fd; }
+#lessonMap { scroll-padding-bottom: 80px; }
 .lk-map { position: sticky; bottom: 0; }
 #lessonKeys b, .lk-map b { color: #c4b5fd; }
 #lessonKeys i, .lk-map i { display: inline-grid; place-items: center; width: 24px; height: 28px; margin-right: 6px; border-radius: 0 0 5px 5px; background: #c4b5fd; color: #1b1535; font-style: normal; font-size: 14px; vertical-align: middle; }
@@ -903,7 +905,7 @@ input.kb-pick { outline: 0 !important; }
   .ls-acts button { padding: 0 10px; }
   .ls-acts > button { flex: 1; white-space: nowrap; }
   .ls-acts i { display: none; }
-  .withkeys .lc-fig svg { max-height: 19vh; }
+  .withkeys .lc-fig svg { max-height: 17vh; }
   #lessonCard { padding: 14px; }
   .lc-in { flex-direction: column; }
   .lc-fig { flex: none; width: min(420px, 100%); }
@@ -953,7 +955,7 @@ input.kb-pick { outline: 0 !important; }
   .ls-text b { font-size: 15px; }
   .ls-text span { font-size: 14px; }
   .ls-acts { width: auto; flex-wrap: nowrap; }
-  .ls-acts button { min-width: 0; min-height: 40px; }
+  .ls-acts > button, .ls-acts button { flex: none; min-width: 0; min-height: 40px; }
   #lessonCard { padding: 8px 14px; }
   .lc-in:not(.drill):not(.solo) { flex-direction: row; gap: 20px; }
   .lc-in:not(.drill) .lc-fig { flex: 0 1 40%; width: auto; }
